@@ -1,7 +1,8 @@
 ---
 # Dark factory project config. Paths are relative to the repository root.
 
-plan: docs/plan.md                 # the agreed implementation plan (source of truth)
+plan: docs/plan.md                 # the agreed implementation plan (source of truth); format: templates/plan-format.md
+spec: docs/spec/README.md          # the specification (templates/spec-format.md); empty = none, agents read the plan only
 unit_kind: phase                   # what one run covers: phase | milestone | epic
 next_unit_hint: "first unit whose heading is not marked done"
 read_first:                        # EVERY agent reads these on EVERY spawn (≈ tokens × agent calls):
@@ -20,12 +21,49 @@ git:
 commit_format: "feat({scope}): {ticket} {title}"
 ignore_dirty: []                   # untracked paths that do not block preflight
 
-commands:
+commands:                          # a bootstrap run fills these in (null until then)
   fast: "<compile + unit tests>"   # implementer and fixer run this
-  gate: "<full build + all tests>" # tester and close run this
+  gate: "<full build + all tests>" # tester and close run this; includes the end-to-end tests in simulation.e2e_dir
   extra_gates:                     # run only when the change touches `when`
     - when: ["frontend/**"]
       run: "<frontend build + tests>"
+
+simulation:                        # acceptance by simulated users at the close of each unit (skill dark-factory:acceptance)
+  enabled: false
+  personas_dir: docs/spec/personas
+  scenarios_dir: docs/spec/scenarios
+  seed: "<reset and seed test data>"
+  start: "<start the app for testing, in the background>"
+  stop: "<stop it>"
+  ready_url: "http://localhost:8080/health"
+  ready_timeout_s: 120
+  base_url: "http://localhost:8080"
+  regression: must                 # scenarios of earlier units re-run: must | all | none
+  runs_per_scenario: 1             # > 1 only to measure instability
+  parallel: 1                      # simulators at once — they share one app and its data
+  e2e_dir: e2e/scenarios           # reproduction tests for broken scenarios go here (part of the gate)
+
+quality_checks: []                 # the spec's machine checks, run at the close of the unit that lists them and every later one:
+#  - id: QC-01                     # id from the spec and the plan unit's "### Checks"
+#    run: "<self-contained command: starts what it needs; exit 0 = pass>"
+#    blocking: true                # false = reported, never stops a merge
+
+release:                           # optional: before the merge, deploy the gated phase branch to a NON-production environment
+  enabled: false
+  blocking: true                   # a failed deploy, smoke test or must-scenario stops the merge
+  environment: staging             # the factory refuses prod / production / live
+  deploy: "<deploy command>"
+  smoke: "<smoke test against base_url; exit 0 = pass>"
+  base_url: "https://staging.example.com"
+  scenarios: must                  # re-play scenarios there with simulated users: must | none
+  rollback: "<rollback command>"
+
+project:                           # /dark-factory:run --all: several units in a row
+  max_units: 5                     # units per project run
+  pause_on: [blocker, parked, judge_adr, acceptance_findings, operations]
+                                   # stop before the next unit when the last run had: an open blocker, a parked ticket,
+                                   # a load-bearing decision made by the judge alone, acceptance findings for a human;
+                                   # or when the next unit is an operations unit
 
 review:
   lenses: [correctness, standards, spec-security]
@@ -50,6 +88,9 @@ models:                            # Agent tool model per role; inherit = the or
   fixer: inherit
   tester: sonnet
   scribe: sonnet
+  bootstrapper: inherit
+  simulator: sonnet                # one call per scenario; the repro test, not the simulator, is what blocks a merge
+  replanner: opus
 
 tracker:
   github: true

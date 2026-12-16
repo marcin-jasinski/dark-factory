@@ -11,4 +11,6 @@ Read-only. Do not spawn agents and do not change any file.
    `decisions/*.md` front matter, `questions/*.md` front matter.
 3. Print, in at most 25 lines: run id, unit, status, stage, current step, forced
    continuations used/max, agent calls used/`max_agent_calls` (by agent and model, top 5); a ticket table (id, status, fix rounds, commit); decisions per
-   method; open blocker questions with their question line; the last journal lines.
+   method; open blocker questions with their question line; acceptance results (from
+   `acceptance/SUMMARY.md`, if present); in project mode, `project.units_run` / `max_units` and
+   the previous run; the last journal lines.

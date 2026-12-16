@@ -26,6 +26,12 @@ from config `tracker.labels` (`ready` → default `ready-for-agent`, `human` →
   factory:<run_id>, ready label. Save the number in the ticket's `issue:`. Then edit the
   tracking issue body to add a task list `- [ ] #<n>` in execution order.
 - **decision** — comment on the tracking issue: `**D<NN>** (<method>, <class>): <decision paragraph>`, plus the ADR path if any.
+- **acceptance** — comment on the tracking issue: the scenario table from
+  `acceptance/SUMMARY.md` (scenario, priority, outcome). For each finding for the human,
+  create an issue `Acceptance <S-NN>: <one line>` with the transcript's Finding section and
+  path, labels factory, factory:<run_id> and the human label.
+- **release** — comment the environment, sha, and deploy / smoke / scenario results; on a
+  failure also the rollback result, and add the human label to the tracking issue.
 - **ticket-done** — `gh issue close <n> --comment "Done in <sha> on <phase_branch>."`.
 - **ticket-parked** — comment the park reason; remove the ready label, add the human label.
 - **close** — comment the outcome and the path of `REPORT.md`; close the tracking issue

@@ -5,9 +5,16 @@ description: Set up the dark factory in this repository — writes .claude/facto
 This is the one interactive command: you may ask the user to confirm the config at the end.
 
 1. If `.claude/factory.md` exists, show it and ask whether to rewrite it. Stop if not.
+   If the repository has no build yet (no build files, no tests) and the plan's first unit is
+   `Kind: bootstrap`, stop and point the user to `/dark-factory:bootstrap`, which also writes
+   the config.
 2. Read the template `templates/factory.md` in the `dark-factory:orchestrator` skill's directory.
 3. Find the real values in this repository:
    - `plan`: the implementation plan / roadmap (search `docs/` for plan, roadmap, milestones). Note how a unit is marked done.
+     A plan with `format: dark-factory-plan/1` front matter (written by pragmatic-skills' `write-plan`) gets
+     the full readiness checks; any other plan works as a legacy plan.
+   - `spec`: the specification (`format: dark-factory-spec/1`, from `write-spec`), if any. Take `adr_dir` from the
+     plan's front matter when it has one, so the factory writes ADRs where the human's live.
    - `read_first`: the project instructions (CLAUDE.md, AGENTS.md), the docs index, glossary, architecture summary.
      Every agent reads these on every spawn, so keep the list short; area-specific standards belong in `standards_map`.
    - `docs_to_update`: plan, roadmap, docs index, configuration docs.
@@ -15,6 +22,13 @@ This is the one interactive command: you may ask the user to confirm the config 
    - `git`: the integration branch (`develop` if it exists, else ask), protected branches (`master`, `main`, and the default branch of the remote).
    - `commands`: from the build files (pom.xml, build.gradle, package.json, Makefile, CI workflow). `fast` must finish in a few minutes; `gate` is the full suite. Add `extra_gates` for sub-projects (for example a frontend folder).
    - `standards_map`: map file globs to the standards files the docs index lists.
+   - `simulation`: if the spec has personas and scenarios, set `enabled: true`, their directories, and the app's
+     `seed` / `start` / `stop` / `ready_url` / `base_url` from the scripts, compose files or docs that start the app
+     for tests. Ask the user for what you cannot find; leave `enabled: false` if the app cannot be started headless.
+     Set `e2e_dir` to where the end-to-end tests live, and check that `commands.gate` runs them.
+   - `quality_checks`: one entry per spec `QC-NN` that has a machine check and a command in the repo; ask the user
+     for the rest, or leave them out (they are then reported as not run).
+   - `release`: leave `enabled: false` unless the user asks; it only ever targets a non-production environment.
    - House rules: the project's non-negotiable rules that a worker must not miss, as short links to their docs. The language rule for reports, if any.
 4. Write `.claude/factory.md`. Add `.claude/factory-run*.json` to `.gitignore` (run state and hook state). Add `<run_dir>/**/.tmp/` to `.gitignore`.
 5. If `tracker.github` is true and `gh auth status` works, create the labels (see the `dark-factory:tracker-sync` skill).
@@ -24,4 +38,5 @@ This is the one interactive command: you may ask the user to confirm the config 
    an allowlist for the build commands, `git` and `gh`; or `bypassPermissions` only inside a container.
 7. Keep the template's `models` and `limits` defaults unless the user asks otherwise; mention
    that `models` is where cost is traded against quality, and `limits.max_agent_calls` is the run's hard budget.
-8. Show the config and the next command: `/dark-factory:run`.
+8. Run `/dark-factory:ready` checks (read-only) and show the config, the readiness result and the next command:
+   `/dark-factory:run` (one unit) or `/dark-factory:run --all` (unit after unit).
