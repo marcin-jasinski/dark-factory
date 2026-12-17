@@ -1,17 +1,21 @@
 # Run the dark factory on a VPS
 
 This guide sets up a Linux VPS that runs dark-factory runs 24/7. You control the runs from
-the Claude app on your phone. The example project is MindForge (Java 21, Maven, Angular,
-Testcontainers). For a different project, change the build tools in step 4 and the
-commands in `.claude/factory.md`.
+the Claude app on your phone. It works for any project: the only project-specific parts are
+the build tools (step 4) and the one-time preparation (step 6), and both follow the
+`commands` in your project's `.claude/factory.md`.
+
+In the commands below, `<project>` is your repository's name and `<owner>` is its GitHub owner.
+Where a step needs a concrete example, it uses a Java/Maven project with a Node frontend and
+Docker-based integration tests. Replace those commands with your own stack's.
 
 How it works:
 
 ```
 phone (Claude app) ──► Anthropic (models, Remote Control relay) ◄── VPS: tmux → claude remote-control
-                                                                      │  in ~/projects/mindforge
+                                                                      │  in ~/projects/<project>
                                                                       ├─ git / gh → GitHub
-                                                                      └─ mvn verify → Docker (Testcontainers)
+                                                                      └─ your gate (build + tests, optionally Docker)
 ```
 
 The models run at Anthropic. The VPS only runs Claude Code, git and your build and tests.
@@ -32,10 +36,11 @@ Time to complete: about 1 hour.
 | Network | **public IPv4** | public IPv4 |
 
 - Get a public IPv4 address. GitHub has no IPv6 support, so an IPv6-only server cannot clone or push.
-- x86_64 is the safe choice. ARM64 is cheaper and Java, Node, Postgres and Claude Code support it,
+- x86_64 is the safe choice. ARM64 is cheaper and most toolchains and Claude Code support it,
   but do one full gate run (step 6.4) before you use it for real runs.
-- Measured for MindForge on 4 vCPU / 16 GB: the full gate (`mvn verify`, 306 tests) takes about 60 s,
-  and the caches and Docker images use about 2 GB.
+- Size the server for your gate. For reference: a mid-sized Java/Maven + Angular project with
+  ~300 tests (including Docker-based integration tests) runs its full gate in about 60 s on
+  4 vCPU / 16 GB, and its caches and Docker images use about 2 GB. Smaller projects need less.
 - One factory run uses one checkout and runs tickets one at a time. For each additional project
   that runs at the same time, add about 2 vCPU and 4 GB RAM.
 
@@ -97,10 +102,11 @@ ufw enable
 ufw status          # only OpenSSH must be allowed
 ```
 
-Note: Docker writes its own iptables rules, so a port that a container publishes is open even
-with `ufw`. Testcontainers publishes ports only on random high ports for a short time. Do not
-publish ports from your own `docker run` or `docker compose` commands on this server, or bind
-them to `127.0.0.1` (for example `-p 127.0.0.1:5432:5432`).
+Note: if you install Docker (step 4.1), it writes its own iptables rules, so a port that a
+container publishes is open even with `ufw`. Test frameworks such as Testcontainers publish
+ports only on random high ports for a short time. Do not publish ports from your own
+`docker run` or `docker compose` commands on this server, or bind them to `127.0.0.1`
+(for example `-p 127.0.0.1:5432:5432`).
 
 ### 2.5 Swap (necessary with 8 GB RAM, recommended with 16 GB)
 
@@ -125,10 +131,15 @@ sudo apt install -y git curl ca-certificates gnupg tmux unzip jq ripgrep build-e
 
 ## 4. Install the project's build tools
 
-These are the tools that MindForge's gate needs (`.claude/factory.md` → `commands`).
+Install every tool that your gate needs: look at the `commands` in `.claude/factory.md`
+(build, test, lint, fast check). Each command must run as the `factory` user without a prompt.
 
-### 4.1 Docker Engine (Testcontainers needs it)
+The sections below cover common stacks. Install only the ones that your project uses, and add
+anything else it needs (for example Python with `uv`, Go, Rust, or a database client).
 
+### 4.1 Docker Engine (if your tests start containers)
+
+Needed for Testcontainers, `docker compose`-based integration tests and similar.
 Use Docker's own repository. Ubuntu's `docker.io` package is older.
 
 ```bash
@@ -156,15 +167,19 @@ echo '{ "log-driver": "local", "log-opts": { "max-size": "10m" } }' | sudo tee /
 sudo systemctl restart docker
 ```
 
-### 4.2 Java 21 and Maven
+### 4.2 Example: Java and Maven
+
+Use the Java version that your project targets.
 
 ```bash
 sudo apt install -y openjdk-21-jdk-headless maven
-java -version        # must show 21
-mvn -version         # must use Java 21
+java -version        # must show your project's version
+mvn -version         # must use the same Java
 ```
 
-### 4.3 Node.js 22 (frontend build and frontend gate)
+### 4.3 Example: Node.js
+
+Use the Node version that your project targets.
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
@@ -176,15 +191,15 @@ node -v              # v22.x
 
 ## 5. GitHub access
 
-The factory pushes the phase branch, merges into `develop` and mirrors tickets to GitHub Issues
-(`gh`). Give the server a token that can do only that.
+The factory pushes the phase branch, merges into the integration branch and mirrors tickets to
+GitHub Issues (`gh`). Give the server a token that can do only that.
 
 ### 5.1 Make a fine-grained token
 
 On github.com: **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
 Generate new token**.
 
-- **Repository access:** only the repositories the factory works on (for example `mindforge`).
+- **Repository access:** only the repositories the factory works on.
 - **Permissions:**
   - Contents: Read and write
   - Issues: Read and write
@@ -228,14 +243,14 @@ Your GitHub noreply address is on github.com → Settings → Emails.
 
 ```bash
 mkdir -p ~/projects && cd ~/projects
-git clone https://github.com/<owner>/mindforge.git
-cd mindforge
-git switch develop                # the integration branch in .claude/factory.md
+git clone https://github.com/<owner>/<project>.git
+cd <project>
+git switch develop                # your integration branch (git settings in .claude/factory.md)
 ```
 
 ### 6.2 Check the factory config
 
-MindForge already has the two files that the factory needs:
+A project that already uses the factory has the two files that it needs:
 
 - `.claude/settings.json` loads the dark-factory plugin from GitHub
   (`extraKnownMarketplaces` + `enabledPlugins`). Claude Code installs it when it first opens the folder.
@@ -244,16 +259,20 @@ MindForge already has the two files that the factory needs:
 
 For a new project, run `/dark-factory:init` in step 7.3. It writes `.claude/factory.md`.
 
-The `.claude/hooks/session-start.sh` hook is for cloud sessions only. On the VPS it does nothing,
-because the steps below do its work one time, and the VPS keeps the result.
+If the project has a `SessionStart` hook for cloud sessions (for example one that runs only
+when `CLAUDE_CODE_REMOTE=true`), it does nothing on the VPS. The steps below do its work one
+time, and the VPS keeps the result.
 
-### 6.3 Build the frontend one time
+### 6.3 One-time project preparation
 
-`mvn verify -DskipFrontend=true` copies `frontend/dist` into the JAR, and an integration test
-needs the single-page app there. The frontend gate also needs `node_modules`.
+Do anything that your gate expects to exist before it runs: install dependencies, generate
+code, build assets that tests need. Your project's README or cloud `SessionStart` hook usually
+lists these steps.
+
+Example (a Node frontend whose build output the backend tests need):
 
 ```bash
-cd ~/projects/mindforge/frontend
+cd ~/projects/<project>/frontend
 npm ci
 npm run build
 cd ..
@@ -261,12 +280,15 @@ cd ..
 
 ### 6.4 Run the full gate one time
 
-This downloads all Maven dependencies and test components, so that the offline fast check
-(`mvn -o test`) works after it. It also downloads the Postgres image.
+Run the gate commands from `.claude/factory.md` by hand. The first run downloads all
+dependencies, test tools and container images, so that a fast check that works offline
+(if you have one) works after it.
+
+Example (Maven):
 
 ```bash
-mvn -B verify -DskipFrontend=true
-mvn -q -o test -DskipFrontend=true -Djacoco.skip=true && echo "fast check OK"
+mvn -B verify                                   # full gate
+mvn -q -o test && echo "fast check OK"          # offline fast check
 ```
 
 Both must pass. If the gate fails here, fix it before you start a run: the factory records
@@ -295,7 +317,7 @@ Team and Enterprise an Owner must turn on Remote Control). It does **not** work 
 none of these variables is set (`env | grep -i anthropic` shows nothing).
 
 ```bash
-cd ~/projects/mindforge
+cd ~/projects/<project>
 claude
 ```
 
@@ -311,6 +333,7 @@ In the same `claude` session:
 1. Answer **Yes** to "trust this folder". If the folder is not trusted and no terminal can ask, `claude remote-control` exits with `Workspace not trusted`.
 2. Install the plugin when Claude Code asks you. Then type `/plugin` and check that
    `dark-factory` is installed and enabled. Type `/` and check that the `/dark-factory:*` commands are in the list.
+   (If the project's `.claude/settings.json` does not load the plugin, install it with `/plugin`.)
 3. For a new project only: `/dark-factory:init`, then commit `.claude/factory.md` and `.gitignore`.
 4. Type `/config` and turn on the push notification **"Push when actions required"**. The app then
    tells you about permission prompts and questions.
@@ -329,8 +352,9 @@ claude --permission-mode bypassPermissions
 If Claude Code asks you to confirm the mode, confirm it. Then `/exit`.
 
 If you prefer to keep permission prompts: use `acceptEdits` in step 8 and add an allowlist
-for `mvn`, `npm`, `git`, `gh` and `node` in `.claude/settings.local.json`. A run then stops when it
-needs a command that is not in the list, and you approve it from the phone.
+for `git`, `gh` and your build tools (for example `mvn`, `npm`, `node`) in
+`.claude/settings.local.json`. A run then stops when it needs a command that is not in the
+list, and you approve it from the phone.
 
 ---
 
@@ -341,8 +365,8 @@ offline. `tmux` keeps it running after you disconnect SSH.
 
 ```bash
 tmux new -s factory
-cd ~/projects/mindforge
-claude remote-control --name "mindforge-vps" --permission-mode bypassPermissions
+cd ~/projects/<project>
+claude remote-control --name "<project>-vps" --permission-mode bypassPermissions
 ```
 
 - On the first start, answer `y` to "Enable Remote Control?".
@@ -364,7 +388,7 @@ green dot.
 
 | Task | What to do in the session on the phone |
 |---|---|
-| Start a run | `/dark-factory:run "Phase 14"` (empty = next unfinished unit) |
+| Start a run | `/dark-factory:run "Phase 3"` (empty = next unfinished unit) |
 | See progress | `/dark-factory:status` |
 | Answer a blocker | `/dark-factory:resume <your answer>` |
 | Continue after a halt or a crash | `/dark-factory:resume` |
@@ -386,7 +410,7 @@ resumed for about 4 hours after that:
 
 ```bash
 tmux attach -t factory
-claude remote-control --name "mindforge-vps" --permission-mode bypassPermissions --continue
+claude remote-control --name "<project>-vps" --permission-mode bypassPermissions --continue
 ```
 
 Then type `/dark-factory:resume` in the session.
@@ -405,10 +429,12 @@ Check one time each month:
 
 ```bash
 df -h /
-docker system df
+docker system df                                 # if you use Docker
 docker image prune -af --filter "until=720h"     # images not used for 30 days
 docker builder prune -af
 ```
+
+Build-tool caches (for example `~/.m2`, `~/.npm`, `~/.cache`) also grow over time.
 
 The factory keeps parked tickets on `factory/parked/*` branches. Delete them on GitHub when you
 do not need them.
@@ -428,8 +454,8 @@ do not need them.
 |---|---|
 | Preflight fails: Docker is not running | `sudo systemctl start docker`; check `docker run --rm hello-world` as `factory` |
 | `permission denied ... docker.sock` | The user is not in the `docker` group: step 4.1, then log in again |
-| Fast check fails: "Cannot access central in offline mode" | Run the full gate online one time (step 6.4) |
-| `ApiFlowTest.theLoginRouteIsTheSinglePageApp` fails with 404 | No frontend build: step 6.3 |
+| Offline fast check fails (for example Maven's "Cannot access central in offline mode") | Run the full gate online one time (step 6.4) |
+| Tests fail because a build output or dependency is missing | The one-time preparation was skipped: step 6.3 |
 | `git push` fails with 403 | The token expired or has no write access: step 5.1, then `gh auth login --with-token` |
 | `claude remote-control` exits with `Workspace not trusted` | Open `claude` in the folder one time and trust it (step 7.3) |
 | "Remote Control requires a claude.ai subscription auth" | An API key or token is set: remove `ANTHROPIC_API_KEY` from the environment, then `claude auth login` |
@@ -442,9 +468,9 @@ do not need them.
 
 - [ ] VPS with public IPv4, 4 vCPU, 8–16 GB RAM, Ubuntu 24.04
 - [ ] User `factory`, SSH key login only, `ufw` on, automatic security updates
-- [ ] Docker, Java 21, Maven, Node 22, `gh` installed; `docker run hello-world` works as `factory`
+- [ ] Your gate's build tools installed (and Docker, if needed); `docker run hello-world` works as `factory`
 - [ ] Fine-grained GitHub token; `gh auth status` OK; git identity set
-- [ ] Project cloned on `develop`; frontend built; full gate and fast check pass
+- [ ] Project cloned on the integration branch; one-time preparation done; full gate and fast check pass
 - [ ] Claude Code logged in with the subscription; folder trusted; plugin enabled; push notifications on
 - [ ] `claude remote-control` runs in tmux; the session shows in the app on the phone
 - [ ] `/dark-factory:status` works from the phone

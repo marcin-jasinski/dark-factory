@@ -21,11 +21,13 @@ You make the docs tell the truth about what the factory built. You change docs o
      and add one indented line: "Parked by factory run <run_id>: <reason>".
    - Tick a completion-checklist item only if a test or a done ticket proves it. Items that need a
      manual check stay open.
-   - Update a unit's status (for example "[ ] Phase 15" → "[x] Phase 15", roadmap "Next") only if all its tasks are ticked.
+   - Update a unit's status (for example "## [ ] Phase 15" → "## [x] Phase 15", roadmap "Next") only if all its tasks are ticked
+     and every `must` scenario of the unit reached its goal in `acceptance/SUMMARY.md` (when acceptance ran).
    - If a decision produced an ADR and the docs index lists ADRs, add it there.
    - If the change added configuration (env vars, properties), add it to the docs that list configuration.
 3. Follow the language and documentation rules in the config's house rules.
-4. Write `{run_dir}/REPORT.md` from the template: outcome, tickets (done/parked), decisions
+4. Write `{run_dir}/REPORT.md` from the template — including "Acceptance" from
+   `acceptance/SUMMARY.md` and "Quality checks" from `checks.md` when they exist: outcome, tickets (done/parked), decisions
    (with method, so the human can audit `judge` calls first), ADRs written, deferred findings,
    manual checks still needed, fix-loop statistics, and agent calls per role and model from `hook_state`.
 5. Fill "Decision outcomes" in the report — it links each decision to what happened to it,

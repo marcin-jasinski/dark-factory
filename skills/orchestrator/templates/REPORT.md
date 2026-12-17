@@ -34,6 +34,22 @@ Decisions per method · round-2 debates N · vote changes N (toward the final de
 away N) · ballots discounted for false evidence N (by lens and model) · disputed findings:
 valid N, invalid N, defer N.
 
+## Acceptance
+
+Simulated users against the running system (from `acceptance/SUMMARY.md`; "not run" when
+simulation is off or the unit lists no scenarios).
+
+| Scenario | Persona | Priority | Outcome | Repair rounds | Transcript |
+|---|---|---|---|---|---|
+
+Findings for the human (STUCK, broken `should` scenarios, unstable runs) — one line each,
+with the transcript path. These were not fixed.
+
+## Quality checks
+
+| Check | Blocking | Result | Summary |
+|---|---|---|---|
+
 ## ADRs written
 
 ## Deferred findings
@@ -43,7 +59,8 @@ grouped by ticket, with location.
 
 ## Manual checks still open
 
-Completion-checklist items that need a human (for example "check the traces in Langfuse").
+Completion-checklist items that need a human (for example "check the traces in Langfuse"),
+and every `(manual)` item of the unit's "Done when".
 
 ## Statistics
 

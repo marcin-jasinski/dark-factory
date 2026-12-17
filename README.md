@@ -5,13 +5,42 @@ no human approvals after the plan. You say `/dark-factory:run`; it plans the uni
 settles open questions by agent vote, writes tickets, then implements, tests, reviews
 and fixes each ticket, updates the docs, and merges into your integration branch.
 
-You audit afterwards: every decision, vote and finding is a file in the repository.
+Before it merges, simulated users — the spec's personas — try the spec's scenarios on the
+running system; a broken must-scenario becomes a failing end-to-end test and gets fixed.
+For a new project, `/dark-factory:bootstrap` builds the walking skeleton first, and
+`/dark-factory:run --all` goes on unit after unit, replanning between them.
+
+You audit afterwards: every decision, vote, finding and simulated session is a file in the
+repository.
+
+## Where the plan comes from
+
+The factory starts where human judgement ends. The
+[pragmatic-skills](https://github.com/marcin-jasinski/pragmatic-skills) plugin covers the
+part before it, with the engineer doing the thinking:
+
+```
+idea → design-kickoff → socratic-design → write-spec → simulate-users → write-plan → premortem
+       brief             ADRs              spec, personas,  spec walkthrough   plan (units)
+                                           scenarios, QCs
+     → /dark-factory:bootstrap → /dark-factory:ready → /dark-factory:run --all → defend-architecture
+       walking skeleton           readiness            unit after unit           own what agents decided
+```
+
+The contract between the two is two formats, kept identical in both repositories:
+[`plan-format.md`](skills/orchestrator/templates/plan-format.md) (`dark-factory-plan/1`) and
+[`spec-format.md`](skills/orchestrator/templates/spec-format.md) (`dark-factory-spec/1`).
+What the human settled there — ADRs, spec, plan — the planner cites as `answered`; only what
+was left open reaches the decision panel. A plan in any other format still works as a
+*legacy* plan, without the readiness checks.
 
 ## Pipeline
 
 ```
-/dark-factory:run "Phase 15"
-  preflight      clean tree, phase branch from develop, baseline gate (records pre-existing failures)
+/dark-factory:run "Phase 15"            (--all: unit after unit; /dark-factory:bootstrap: the skeleton unit)
+  preflight      readiness (check-plan script: format, human prerequisites, dependencies), clean tree,
+                 phase branch from develop, baseline gate (records pre-existing failures)
+  replan         project mode only: replanner carries the last run's leftovers into this unit, or stops
   plan           planner → scope.md, questions/Q*.md (answered | open | blocker), breakdown.md
   decide         per open question: 3 solvers in parallel (pragmatist / architect / skeptic)
                  → judge tallies → debate round on a split → judge decides → decisions/D*.md (+ ADR)
@@ -21,8 +50,15 @@ You audit afterwards: every decision, vote and finding is a file in the reposito
                    quality gate: tester → reviewers ×3 lenses ‖ test guard (script) → triage (script)
                                  → fixer → judge on disputes; later rounds re-review only the fix
                    ≤ 3 rounds → commit on phase branch | park the ticket (stash or parked branch)
-  close          holistic review → scribe updates plan/roadmap/index → merge develop into the phase
-                 branch → full gate there → merge --no-ff into develop (same tree, no re-gate) → push
+  close          holistic review
+                 → acceptance: start the app; simulated users play the unit's scenarios (+ earlier musts);
+                   broken must → tester writes a failing e2e test → quality gate → fixed → replayed
+                 → quality checks (the spec's QC commands: load, latency, …)
+                 → scribe updates plan/roadmap/index → merge develop into the phase branch
+                 → full gate there → release rehearsal on staging (optional, never production)
+                 → merge --no-ff into develop (same tree, no re-gate) → push
+  next           project mode: stop on a pause condition (blocker, parked ticket, judge-made ADR,
+                 acceptance findings, operations unit, unready unit), else start the next unit
 ```
 
 Everything is mirrored to GitHub Issues (one tracking issue per run, one issue per
@@ -33,7 +69,10 @@ ticket, decisions as comments). The Markdown files stay the source of truth.
 | Kind | Name | Job |
 |---|---|---|
 | command | `/dark-factory:init` | Write `.claude/factory.md` from the repo's own docs and build files |
-| command | `/dark-factory:run [unit]` | Start or resume a run |
+| command | `/dark-factory:bootstrap [note]` | New project: prepare repo and config, then run the plan's bootstrap unit (walking skeleton, tooling, conventions docs) |
+| command | `/dark-factory:ready [unit] [--gate]` | Read-only readiness check: config, plan format, human prerequisites, scenarios, git, tools, permissions |
+| command | `/dark-factory:simulate [S-NN…] [--url]` | Play scenarios with simulated users against a running system, outside a run; fixes nothing |
+| command | `/dark-factory:run [unit] [--all \| --until <unit>]` | Start or resume a run; with `--all`/`--until`, unit after unit |
 | command | `/dark-factory:resume [note]` | Continue a running or halted run; a note can answer a blocker |
 | command | `/dark-factory:status` | Read-only run state |
 | command | `/dark-factory:halt [reason]` | Stop cleanly, park the current ticket |
@@ -41,6 +80,7 @@ ticket, decisions as comments). The Markdown files stay the source of truth.
 | skill | `orchestrator` | The pipeline and the run state machine |
 | skill | `consensus` | Panel → tally → debate → judge → decision record |
 | skill | `quality-gate` | Test / review / triage / fix loop per ticket |
+| skill | `acceptance` | Simulated users on the running system; reproduce → fix → replay for broken must-scenarios |
 | skill | `tracker-sync` | One-way mirror to GitHub Issues |
 | agent | `planner` (opus) | Scope, open questions, draft breakdown |
 | agent | `solver` (opus / sonnet by impact) | One panel ballot through one lens |
@@ -51,6 +91,10 @@ ticket, decisions as comments). The Markdown files stay the source of truth.
 | agent | `reviewer` (opus; standards: sonnet) | One lens: correctness / standards / spec-security / holistic |
 | agent | `fixer` (inherit) | Smallest fix, or dispute with evidence |
 | agent | `scribe` (sonnet) | Docs and `REPORT.md` |
+| agent | `bootstrapper` (inherit) | The walking skeleton: build, test levels, lint, CI, start/seed scripts, conventions docs, the config's commands |
+| agent | `simulator` (sonnet) | One persona, one scenario, the running system (Playwright or HTTP); never reads the code |
+| agent | `replanner` (opus) | Between units: appends follow-up tasks to the next unit, or says the plan needs a human |
+| script | `orchestrator/scripts/check-plan.mjs` | Validates the plan format and one unit's readiness |
 | script | `quality-gate/scripts/triage.mjs` | Deterministic triage of review findings |
 | script | `quality-gate/scripts/test-guard.mjs` | Flags deleted tests, skip/focus markers and lost assertions |
 | hook | `keep-running` (Stop) | The run's session cannot end its turn while the run is `running` (total and no-progress caps) |
@@ -102,20 +146,21 @@ mechanically by the test guard, not only by reviewers.
 
 ## Install
 
-Local, while you develop the plugin:
-
-```bash
-claude --plugin-dir D:/Dokumenty/Projekty/dark-factory
-```
-
-Or as a local marketplace (in Claude Code):
+From GitHub (in Claude Code):
 
 ```
-/plugin marketplace add D:/Dokumenty/Projekty/dark-factory
+/plugin marketplace add marcin-jasinski/dark-factory
 /plugin install dark-factory@dark-factory
 ```
 
-Requirements: Node.js (hooks), `git`, `gh` (optional, for the mirror).
+While you develop the plugin, load it from a checkout:
+
+```bash
+claude --plugin-dir /path/to/dark-factory
+```
+
+Requirements: Node.js (hooks and scripts), `git`, `gh` (optional, for the mirror),
+Playwright (only for browser scenarios in the acceptance stage).
 
 ## Unattended permissions
 
@@ -159,6 +204,11 @@ blocker, answer from the phone with `/dark-factory:resume <answer>`.
 - `max_agent_calls` (default 300) is a hard budget: the agent hook denies spawns past it.
 - Only committed and pushed work survives the loss of the machine: a ticket in progress is
   started again from its last commit.
+- Acceptance costs one simulator call per scenario run, plus a tester, a quality gate and a
+  replay for each broken must-scenario. Simulated users find problems; only the reproduction
+  test they lead to can block a merge.
+- Project mode gives each unit its own run, budget and continuation caps; `project.max_units`
+  caps how many run back to back.
 - Tickets run one at a time in one checkout. Read-only agents (panel, reviewers) run in parallel.
 - Cost: a high-impact question is 4–7 opus calls (medium/low: sonnet panel + opus judge); a
   ticket is about 6–15 agent calls. `REPORT.md` lists the real counts per role and model.
