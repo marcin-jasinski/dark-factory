@@ -8,7 +8,7 @@ This is the one interactive command: you may ask the user to confirm the config 
    If the repository has no build yet (no build files, no tests) and the plan's first unit is
    sets up the project (a walking skeleton, the build, the tooling), stop and point the user to `/dark-factory:bootstrap`, which also writes
    the config.
-2. Read the template `templates/factory.md` in the `dark-factory:orchestrator` skill's directory.
+2. Read the template `${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/templates/factory.md`.
 3. Find the real values in this repository:
    - `plan`: the implementation plan / roadmap (search `docs/` for plan, roadmap, milestones), in any form.
      The factory never parses it; `plan-intake` reads it into `<run_dir>/plan.json` (step 8).

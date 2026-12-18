@@ -58,7 +58,9 @@ const blockers = []; // the plan is well-formed but the unit can't run yet: most
 const warnings = [];
 const err = (m) => errors.push(m);
 
-const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+// Line endings don't count: git on Windows (core.autocrlf) rewrites them on checkout, and that
+// is not a change to the plan.
+const sha256 = (file) => createHash('sha256').update(readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const units = Array.isArray(plan.units) ? plan.units : [];
 const registry = Array.isArray(plan.scenarios) ? plan.scenarios : [];

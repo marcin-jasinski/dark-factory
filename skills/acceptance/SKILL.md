@@ -28,7 +28,7 @@ tickets, `SUMMARY.md`. Scratch: `<run>/.tmp/acceptance/<S-NN>.r<k>/` (screenshot
 
 ## 1. Select scenarios
 
-Run `node <orchestrator skill dir>/scripts/check-plan.mjs --plan <internal plan> --unit "<unit>" --json`
+Run `node <this skill's base directory>/../orchestrator/scripts/check-plan.mjs --plan <internal plan> --unit "<unit>" --json`
 and take `target_unit.scenarios`. Add regression scenarios from earlier units that are done
 (`units[].done`, their ids in `units[].scenarios`, details in the top-level `scenarios`), per
 `simulation.regression`: `must` (default) → their `must` scenarios, `all` → all, `none` → none.

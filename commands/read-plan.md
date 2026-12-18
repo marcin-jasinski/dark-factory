@@ -10,10 +10,10 @@ Interactive: you may ask the user. Nothing is built.
 1. **Where.** If `.claude/factory-run.json` has `status: running`, stop: a run is active, and it
    reads the plan itself. The plan is the argument, else config `plan` (`.claude/factory.md`),
    else ask. `run_dir` is config `run_dir`, else `docs/factory`. Let `CHECK` be
-   `node <absolute path of the dark-factory:orchestrator skill dir>/scripts/check-plan.mjs` and
+   `node "${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/scripts/check-plan.mjs"` and
    `PLAN` be `<run_dir>/plan.json`.
 2. **Read.** Spawn `dark-factory:plan-intake` with `config` (the path, or `none`), `source`,
-   `format` (absolute path of `templates/factory-plan.md` in the orchestrator skill's directory),
+   `format: ${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/templates/factory-plan.md`,
    `previous: PLAN` (or `none`), `out: <absolute PLAN>` and
    `check: CHECK --plan <absolute PLAN> --validate --json`. Model: config `models.plan-intake`, else opus.
 3. **Stamp.** `CHECK --plan PLAN --stamp --source <source> --validate`. Errors left → show them;

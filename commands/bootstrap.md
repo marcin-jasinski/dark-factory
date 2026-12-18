@@ -26,7 +26,7 @@ autonomous like any `/dark-factory:run`.
 4. **Integration branch.** If `develop` (or the branch the user names) does not exist, create
    it from the default branch, and push it when there is a remote and the user agrees.
 5. **Config.** If `.claude/factory.md` does not exist, write it from the template
-   (`templates/factory.md` in the orchestrator skill's directory) as `/dark-factory:init`
+   (`${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/templates/factory.md`) as `/dark-factory:init`
    would — `plan`, `spec`, `adr_dir` (from the internal plan), `run_dir`, `git`,
    `simulation` directories from the spec — but leave `commands.fast` and `commands.gate` as
    `null` and the `simulation` runtime fields (`seed`, `start`, `stop`, `ready_url`,

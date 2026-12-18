@@ -17,7 +17,7 @@ user can fix it: an account, a secret, a decision, a prerequisite marked in plac
    fine only when the next unit is `kind: bootstrap`). No config → NOT READY, point to
    `/dark-factory:init` (or `/dark-factory:bootstrap` for a repository without a build).
 2. **Plan.** The factory reads the human's plan (config `plan`, any form) into
-   `<run_dir>/plan.json`. Run `node <orchestrator skill dir>/scripts/check-plan.mjs
+   `<run_dir>/plan.json`. Run `node "${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/scripts/check-plan.mjs"
    --plan <run_dir>/plan.json --source <plan> [--unit <unit>] [--adr-dir <adr_dir>]`.
    - No `plan.json`, or `stale` (the plan changed since it was read): **setup** — the next run
      reads it again; `/dark-factory:read-plan` does it now and shows the reading. The rest of

@@ -6,7 +6,7 @@ argument-hint: "[scenario ids, e.g. S-01 S-04; empty = all must scenarios] [--ur
 Arguments: `$ARGUMENTS`
 
 1. Read `.claude/factory.md` → `simulation`, and the scenarios list of the internal plan:
-   `node <orchestrator skill dir>/scripts/check-plan.mjs --plan <run_dir>/plan.json --validate --json`
+   `node "${CLAUDE_PLUGIN_ROOT}/skills/orchestrator/scripts/check-plan.mjs" --plan <run_dir>/plan.json --validate --json`
    → `scenarios` (path, persona, priority, driver, max_steps). No internal plan → run
    `/dark-factory:read-plan` first.
 2. Select the scenarios: the ids given, else every scenario with `priority: must`.
