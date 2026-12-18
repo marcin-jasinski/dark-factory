@@ -1,11 +1,22 @@
 {
   "name": "dark-factory",
-  "version": "0.4.0",
-  "description": "Autonomous software factory: turns an agreed implementation plan into decided questions, tickets, code, tests, reviews and fixes with no human gate after the plan. Agent panels vote on open questions; a judge breaks ties.",
+  "version": "0.5.0",
+  "description": "Autonomous software factory: turns an agreed implementation plan into decided questions, tickets, code, tests, reviews and fixes with no human gate after the plan — bootstraps the walking skeleton, checks each unit with simulated users before merging, and runs unit after unit. Agent panels vote on open questions; a judge breaks ties.",
   "author": {
     "name": "Marcin Jasiński",
     "url": "https://github.com/marcin-jasinski"
   },
+  "repository": "https://github.com/marcin-jasinski/dark-factory",
   "license": "MIT",
-  "keywords": ["autonomous", "orchestration", "agents", "consensus", "code-review", "tdd"]
+  "keywords": [
+    "autonomous",
+    "orchestration",
+    "agents",
+    "consensus",
+    "code-review",
+    "tdd",
+    "acceptance-testing",
+    "user-simulation",
+    "bootstrap"
+  ]
 }

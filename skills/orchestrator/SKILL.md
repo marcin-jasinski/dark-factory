@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs the dark-factory pipeline for one unit of an agreed implementation plan — plan, decide open questions by agent consensus, write tickets, then implement, test, review and fix each ticket, commit, update docs and merge into the integration branch — with no human approvals. Use when the user runs /dark-factory:run or /dark-factory:resume, or the Stop hook says a factory run is still active.
+description: Runs the dark-factory pipeline for one unit of an agreed implementation plan — check readiness, plan, decide open questions by agent consensus, write tickets, then implement, test, review and fix each ticket, commit, run acceptance by simulated users and the quality checks, update docs, merge into the integration branch, optionally deploy to a non-production environment, and in project mode continue with the next unit — with no human approvals. Also runs the bootstrap unit that creates a new project's walking skeleton. Use when the user runs /dark-factory:run, /dark-factory:bootstrap or /dark-factory:resume, or the Stop hook says a factory run is still active.
 ---
 
 # Dark factory — orchestrator
@@ -26,11 +26,18 @@ conditions in "Halting" end a run early. The Stop hook will push you to continue
   `questions/`, `ballots/` (ballots and the judge's tallies), `decisions/`, `tickets/`,
   `reviews/`, `rulings/` (judge rulings on disputed findings), `journal.md`, `REPORT.md`;
   `run-state.json` and `hook-state.json` (copies of the two state files, written at each
-  checkpoint — see "Checkpoint"); `.tmp/` (gitignored) for gate logs and issue bodies.
+  checkpoint — see "Checkpoint"); `acceptance/` (simulated-user transcripts, acceptance
+  tickets, `SUMMARY.md`), `checks.md` (quality-check results), `release.md`, `replan.md`
+  (project mode); `.tmp/` (gitignored) for gate logs, screenshots and issue bodies.
+- Formats: `templates/plan-format.md` and `templates/spec-format.md` in this skill's directory —
+  the contract with the documents the pragmatic-skills plugin writes.
+- Scripts (in this skill's directory; run with `node <absolute path>` from the repository root):
+  `scripts/check-plan.mjs` validates the plan and a unit's readiness.
 
 Agent names: use the plugin agents `dark-factory:planner`, `dark-factory:solver`,
 `dark-factory:judge`, `dark-factory:ticket-writer`, `dark-factory:implementer`,
-`dark-factory:tester`, `dark-factory:reviewer`, `dark-factory:fixer`, `dark-factory:scribe`
+`dark-factory:tester`, `dark-factory:reviewer`, `dark-factory:fixer`, `dark-factory:scribe`,
+`dark-factory:bootstrapper`, `dark-factory:simulator`, `dark-factory:replanner`
 (if the Agent tool lists them without the `dark-factory:` prefix, use the listed name).
 
 ## Context economy (you are the long-lived context)
@@ -63,6 +70,9 @@ below). The agent's own front matter is the fallback when the config has no entr
 | implementer, fixer | inherit | Run the orchestrating session on the model you want writing code. Set it explicitly to pin it. |
 | tester | sonnet | Maps ACs to tests and runs the gate; the reviewers catch weak reasoning. |
 | scribe | sonnet | Docs and report from structured files. |
+| bootstrapper | inherit | Writes the code and conventions every later ticket copies. |
+| simulator | sonnet | One call per scenario; it finds problems, the reproduction test proves them. |
+| replanner | opus | Edits the agreed plan between units; must know when to stop and ask. |
 
 Record the model in the journal line of each agent step (`<time> <ticket> review/correctness@opus <result>`).
 
@@ -72,6 +82,7 @@ Record the model in the journal line of each agent step (`<time> <ticket> review
 {
   "run_id": "phase-15",
   "unit": "Phase 15",
+  "mode": "unit | bootstrap",
   "status": "running",
   "stage": "plan | decide | ticket | build | close | done",
   "current": { "ticket": "P15-02", "step": "review", "round": 1 },
@@ -85,9 +96,15 @@ Record the model in the journal line of each agent step (`<time> <ticket> review
   "max_stalled_continuations": 5,
   "max_agent_calls": 300,
   "started": "<ISO time>",
-  "halt_reason": null
+  "halt_reason": null,
+  "project": null
 }
 ```
+
+`project` is set only in project mode (`/dark-factory:run --all` or `--until`):
+`{ "until": "<unit label or null = end of plan>", "max_units": 5, "units_run": 1,
+"previous_run": "<run_id of the unit before, or null>" }`. Each next run copies it with
+`units_run + 1` and `previous_run` set.
 
 The three limits are copied from config `limits` at start; the hooks enforce them
 (Stop hook: total and no-progress continuations; agent hook: the agent-call budget — a spawn
@@ -156,17 +173,35 @@ recorded stage and step.
    run → stop and tell the user that `/dark-factory:resume` continues it.
 3. Resolve the unit: the argument, or if none, the first unit in the plan that is not
    complete (per config `plan` + `next_unit_hint`). Derive `run_id` (for example `phase-15`).
+   **Readiness:** run `scripts/check-plan.mjs --plan <plan> --unit "<unit>" --json`, adding
+   `--scenarios-dir <simulation.scenarios_dir>` when simulation is enabled and
+   `--adr-dir <adr_dir>` when set. Any `errors` (an unticked human prerequisite, a missing
+   environment variable, an unfinished dependency, a malformed unit) are preflight failures.
+   Warnings go into the first journal line. A legacy plan (no format front matter) passes.
+   If the unit's `kind` is `bootstrap`, this is a **bootstrap run** (`mode: bootstrap`, see
+   "Bootstrap mode"); otherwise `mode: unit`. A run on a unit whose `kind` is `bootstrap` is
+   only started by `/dark-factory:bootstrap` or in project mode.
 4. Preflight (any failure here is reported to the user and the run does not start — this is the only point where you may talk to the user):
    - Working tree clean except paths in config `ignore_dirty`.
    - `git fetch` ok; integration branch exists.
    - Create `phase_branch` from the latest integration branch (`git switch -c <phase_branch> origin/<integration>` or local if `push: false`). If it already exists, switch to it.
    - Run `commands.gate` once on the clean base. Record failing test names in `baseline_failures` — they are not the factory's fault and do not block a ticket, but must not get worse.
+     In a bootstrap run with no gate yet (`commands.gate` null or a `<placeholder>`), skip this: `baseline_failures: []`.
+   - If `release.enabled`: `release.environment` must not be, or contain as a word, `prod`,
+     `production` or `live`. The factory never deploys to production.
 5. Write `factory-run.json` with `status: running` (limits from config `limits`), create the run directory, the first journal line, then sync the tracker (Skill `dark-factory:tracker-sync`, action `start`).
    From here on, every commit on the phase branch follows "Checkpoint".
+6. **Replan (project mode, when `project.previous_run` is set).** Spawn `replanner` with
+   `config`, `plan`, `previous_run: <run_dir>/<previous_run>`, `next_unit: <unit>`,
+   `plan_format` (absolute path of `templates/plan-format.md`) and `replan: <run>/replan.md`.
+   - `needs-human` → halt (reason "replan needs a human: <items>"); the plan is unchanged
+     except for any follow-ups the replanner appended, which stay uncommitted for the human.
+   - Otherwise commit the plan and `replan.md`: `chore(factory): replan <unit> after <previous_run>`.
 
 ## Stage 1 — Plan
 
-Spawn `planner` with `config`, `unit`, `run_dir`. Then read `questions/*.md` front matter.
+Spawn `planner` with `config`, `unit`, `run_dir`, `mode`, and `plan_format` and `spec_format`
+(absolute paths of the two templates). Then read `questions/*.md` front matter.
 
 ## Stage 2 — Decide
 
@@ -181,7 +216,7 @@ time: spawn all their round-1 solvers in one message (3 per question, at most
 
 ## Stage 3 — Tickets
 
-Spawn `ticket-writer`. Read `tickets/INDEX.md`. Set ticket `status: parked` for tickets
+Spawn `ticket-writer` with `config`, `run_dir`, `ticket_prefix` and `mode`. Read `tickets/INDEX.md`. Set ticket `status: parked` for tickets
 that only exist to do blocked work (reason: the blocker question id). Commit the run
 directory on the phase branch: `chore(factory): plan <unit>` (no code yet). Tracker sync action `tickets`.
 
@@ -190,7 +225,8 @@ directory on the phase branch: `chore(factory): plan <unit>` (no code yet). Trac
 Skip tickets whose `depends_on` contains a parked or failed ticket; park them with
 reason "depends on <id>". For each ready ticket:
 
-1. **Implement.** Set ticket `status: in_progress`. Spawn `implementer`.
+1. **Implement.** Set ticket `status: in_progress`. Spawn `implementer` — or `bootstrapper`
+   when the ticket's front matter says `worker: bootstrapper` (see "Bootstrap mode").
    - `NEEDS_DECISION` → write the question as `questions/Q<NN>-<slug>.md` (status open,
      impact high), run the consensus protocol, append the decision to the ticket's
      "Decisions to apply", spawn `implementer` again (it continues from the working tree).
@@ -217,6 +253,27 @@ reason "depends on <id>". For each ready ticket:
 Context hygiene: after each ticket, your own notes about it are no longer needed —
 rely on the files. If your context grows large, the journal and ticket files are the truth.
 
+## Bootstrap mode
+
+A bootstrap run builds the plan's `kind: bootstrap` unit — the walking skeleton — in a
+repository that may not build yet. `/dark-factory:bootstrap` prepares the repository and the
+config, then starts it like any run. Differences from a normal run:
+
+- **Preflight** skips the baseline gate while `commands.gate` is unset.
+- **Plan.** The planner gets `mode: bootstrap`: its open questions include every tooling
+  choice the skeleton needs that no ADR settles (build tool, test framework per level, lint,
+  CI, how the app starts for tests). They go to the panel like any question — except that a
+  choice of language, framework, datastore or hosting that no ADR settles is a `blocker`:
+  those belong to the human (`socratic-design`), not to a vote.
+- **Tickets.** The ticket-writer gets `mode: bootstrap` and makes the first ticket the
+  skeleton with `worker: bootstrapper`; other tickets of the unit follow as usual.
+- **Build.** For the `worker: bootstrapper` ticket, spawn `bootstrapper` with `config`,
+  `ticket`, `run_dir`. It sets `commands` and the `simulation` runtime fields in
+  `.claude/factory.md`. After `DONE`, re-read the config: `commands.fast` and `commands.gate`
+  must now be real commands, else treat it as `FAILED`. Then run the quality gate as usual —
+  its tester now has a gate to run. The ticket's commit includes `.claude/factory.md`.
+- **Close** as usual; the scribe ticks the bootstrap unit.
+
 ## Stage 5 — Close
 
 1. If no ticket is done → halt (see "Halting"), reason "no ticket passed".
@@ -226,37 +283,78 @@ rely on the files. If your context grows large, the journal and ticket files are
    followed by the full gate; commit as `fix(<scope>): whole-run review fixes`. If the gate is not
    green after the last round, `git revert` the fix commit(s) (no `reset --hard`) and record the
    findings as deferred.
-3. **Docs.** Spawn `scribe` with `config`, `run_dir`, `diff_base: <base_commit>`, `hook_state`
+3. **Acceptance by simulated users.** Run the Skill `dark-factory:acceptance` for this unit.
+   - `PASS` or `FINDINGS <n>` → go on; findings are for the human and are reported, never fixed here.
+   - `FAIL <reason>` → halt with the phase branch intact (reason `acceptance: <reason>`).
+4. **Quality checks.** For each config `quality_checks` entry whose id is listed under
+   "### Checks" in this unit or in an earlier done unit (from `check-plan.mjs --json`), run it,
+   output to `.tmp/check-<id>.log`. Write `<run>/checks.md`: id, result, the summary line,
+   blocking or not. A failing **blocking** check → one fixer round with the check's output
+   (as a test failure, through the quality gate on a ticket `C-<id>.md` written like an
+   acceptance ticket), run the check again; still failing → halt with the phase branch intact.
+   A failing non-blocking check is reported. Commit `checks.md` (and any fix).
+5. **Docs.** Spawn `scribe` with `config`, `run_dir`, `diff_base: <base_commit>`, `hook_state`
    (absolute path of `.claude/factory-run.hooks.json`) and `report_template` (absolute path of
    `templates/REPORT.md` in this skill's directory). Commit `docs(<scope>): factory run <run_id>`.
-4. **Bring in the integration branch.** `git fetch` (when `push: true`). If the integration
+6. **Bring in the integration branch.** `git fetch` (when `push: true`). If the integration
    branch moved since `base_commit` (`git merge-base --is-ancestor <integration> HEAD` fails),
    merge it **into the phase branch**. On conflict, let a `fixer` resolve them with the gate as
    proof, then commit. Unresolvable → `git merge --abort` and halt with the phase branch intact.
-5. **Integration gate — on the phase branch.** Run `commands.gate` and every
+7. **Integration gate — on the phase branch.** Run `commands.gate` and every
    `commands.extra_gates` entry, output to `.tmp/` logs. Must be green (baseline failures excepted).
    Not green → one fixer round, gate again; still red → halt with the phase branch intact.
    The integration branch is never touched until the exact tree to be merged is green.
-6. **Merge.** `git switch <integration>`, `git pull --ff-only` (when `push: true`); if that pulled
-   anything new, switch back and repeat step 4. Then
+8. **Release rehearsal (only if `release.enabled`).** Deploy the phase branch's HEAD — the
+   exact tree that will be merged — to the non-production environment: `release.deploy`
+   (output to `.tmp/release.log`), then `release.smoke`. If `release.scenarios: must`, run
+   the acceptance skill's steps 3–4 against `release.base_url` for this unit's `must`
+   scenarios, **without** the repair loop (what runs there is a deployment, not the working
+   tree). Write `<run>/release.md` (environment, sha, deploy, smoke and scenario results) and
+   commit it (a checkpoint). Any failure → `release.rollback`, record it in `release.md`, and
+   halt with the phase branch intact when `release.blocking` (default true); otherwise report
+   it and go on. Tracker sync action `release`.
+9. **Merge.** `git switch <integration>`, `git pull --ff-only` (when `push: true`); if that pulled
+   anything new, switch back and repeat from step 6. Then
    `git merge --no-ff <phase_branch> -m "Merge <phase_branch>: <unit> (factory run)"`.
    The integration branch is an ancestor of the phase branch, so this cannot conflict and the
    merged tree is the gated tree: verify with `git diff --quiet <phase_branch> HEAD` instead of
    running the gate again. (No post-merge revert: reverting a merge commit makes a later
    re-merge of the same branch silently drop its changes.)
-7. If `push: true`: `git push origin <integration>` and `git push -u origin <phase_branch>`. Never push a protected branch. Never force-push.
-8. Tracker sync action `close`. Set `status: done`, `stage: done`. Print the summary (below) to the user.
+10. If `push: true`: `git push origin <integration>` and `git push -u origin <phase_branch>`. Never push a protected branch. Never force-push.
+11. Tracker sync action `close`. Set `status: done`, `stage: done`. Print the summary (below) to the user.
+12. **Next unit (project mode only).** See "Project mode".
+
+## Project mode
+
+`/dark-factory:run --all` or `--until "<unit>"` runs units back to back. After a run is
+`done`, decide whether to start the next one. **Stop** (print the summary and "Project run
+stopped before <next unit>: <reason>. Continue with `/dark-factory:run --all`.") when:
+
+- the run that just finished was `project.until`, or every unit is done;
+- `project.units_run` reached `project.max_units`;
+- a condition in config `project.pause_on` holds for the finished run:
+  `blocker` (an open blocker question), `parked` (a parked ticket), `judge_adr` (a decision
+  with `method: judge` and `class: adr`), `acceptance_findings` (`FINDINGS` from acceptance,
+  or a failed release), `operations` (the next unit's kind is `operations`);
+- the next unit fails readiness (`check-plan.mjs` errors — usually a human prerequisite).
+
+Otherwise start the next unit at Stage 0 step 3 with `project` copied (`units_run + 1`,
+`previous_run: <this run_id>`). The new run has a new `run_id`, so the hooks start fresh
+counters and budgets for it.
 
 ## Halting
 
 Set `status: halted` with `halt_reason`, commit the run directory (a checkpoint: it is pushed), sync the tracker
-(action `halt`), print the summary. Halt only when:
+(action `halt`), print the summary. A halt also ends a project run. Halt only when:
 - preflight fails, or the baseline gate cannot run at all (build tool missing, database container cannot start);
 - every remaining ticket is parked or blocked;
 - a git operation would need a protected branch, a force push or a history rewrite;
 - the same unexpected error happens three times in a row;
 - an agent spawn is denied by the agent budget (`max_agent_calls`);
-- the Stop hook halted the run (cap or no progress) — then do only this procedure.
+- the Stop hook halted the run (cap or no progress) — then do only this procedure;
+- acceptance returned `FAIL`, a blocking quality check still fails, or a blocking release
+  rehearsal failed (Stage 5) — the phase branch stays as it is, unmerged, for the human;
+- the replanner says the plan needs a human (project mode).
 
 When halting with a ticket's change still in the working tree, park it first (Stage 4 "Park").
 
@@ -267,5 +365,7 @@ Never halt to ask a question that the consensus protocol can answer.
 Max 20 lines, in the language the project instructions require:
 outcome (`merged into <integration>` / `halted: <reason>`), tickets done/parked with
 reasons, decisions by method (count `judge` decisions — those are the first ones the
-human should audit), ADRs written, manual checks still open, agent calls by role and model
-(from the hook state), link to `REPORT.md`.
+human should audit), ADRs written, acceptance (scenarios reached / broken / stuck, findings
+for the human), quality checks, release result, manual checks still open, agent calls by
+role and model (from the hook state), link to `REPORT.md`. In project mode, add the units
+done so far and why the project run stopped or what runs next.
