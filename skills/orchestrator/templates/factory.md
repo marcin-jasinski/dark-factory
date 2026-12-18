@@ -1,16 +1,15 @@
 ---
 # Dark factory project config. Paths are relative to the repository root.
 
-plan: docs/plan.md                 # the agreed implementation plan (source of truth); format: templates/plan-format.md
-spec: docs/spec/README.md          # the specification (templates/spec-format.md); empty = none, agents read the plan only
-unit_kind: phase                   # what one run covers: phase | milestone | epic
-next_unit_hint: "first unit whose heading is not marked done"
+plan: docs/plan.md                 # the agreed implementation plan (source of truth), in any form — plan-intake reads it
+                                   # into <run_dir>/plan.json (templates/factory-plan.md); runs read it again when it changes
+spec: docs/spec/README.md          # the specification, in any form; empty = none, agents read the plan only
 read_first:                        # EVERY agent reads these on EVERY spawn (≈ tokens × agent calls):
   - CLAUDE.md                      # keep it to what all roles need; area docs go in standards_map
 docs_to_update:                    # the scribe updates these at the close of a run
   - docs/plan.md
 adr_dir: docs/adr                  # empty = never write ADRs
-run_dir: docs/factory              # run directories go here (committed)
+run_dir: docs/factory              # run directories and the internal plan.json go here (committed)
 
 git:
   integration_branch: develop      # the factory merges finished runs here
@@ -30,7 +29,7 @@ commands:                          # a bootstrap run fills these in (null until 
 
 simulation:                        # acceptance by simulated users at the close of each unit (skill dark-factory:acceptance)
   enabled: false
-  personas_dir: docs/spec/personas
+  personas_dir: docs/spec/personas  # where plan-intake looks for personas and scenarios
   scenarios_dir: docs/spec/scenarios
   seed: "<reset and seed test data>"
   start: "<start the app for testing, in the background>"
@@ -44,7 +43,7 @@ simulation:                        # acceptance by simulated users at the close 
   e2e_dir: e2e/scenarios           # reproduction tests for broken scenarios go here (part of the gate)
 
 quality_checks: []                 # the spec's machine checks, run at the close of the unit that lists them and every later one:
-#  - id: QC-01                     # id from the spec and the plan unit's "### Checks"
+#  - id: QC-01                     # id from the spec and the plan unit's checks
 #    run: "<self-contained command: starts what it needs; exit 0 = pass>"
 #    blocking: true                # false = reported, never stops a merge
 
@@ -91,6 +90,7 @@ models:                            # Agent tool model per role; inherit = the or
   bootstrapper: inherit
   simulator: sonnet                # one call per scenario; the repro test, not the simulator, is what blocks a merge
   replanner: opus
+  plan-intake: opus                # reads the human's plan; a misreading is paid for in every later step
 
 tracker:
   github: true

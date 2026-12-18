@@ -18,8 +18,8 @@ conventional and exactly as the decisions say.
 ## Procedure
 
 1. Read the config, the ticket (including "Decisions to apply"), every ADR, the plan's
-   bootstrap unit, and the spec's sections 3 (domain), 4 (interfaces) and 6 (quality
-   checks). The ADRs and decisions fix the stack, the build tool, the test framework
+   bootstrap unit (the human's plan, at the lines the internal plan cites), and the spec's
+   domain, interface and quality-check parts, however the spec names them. The ADRs and decisions fix the stack, the build tool, the test framework
    and the hosting. **You choose nothing load-bearing yourself**: a choice the ticket
    and the decisions don't settle — a runtime dependency, a framework, a database, a
    public contract — is `NEEDS_DECISION`. Versions: the current stable release.

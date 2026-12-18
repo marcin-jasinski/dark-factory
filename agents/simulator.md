@@ -47,10 +47,12 @@ section — only for `driver: http`, the way an API user reads API docs).
 1. Read the persona and the scenario. Set up the starting state only through the system
    itself, as a user would (sign up, log in) unless the scenario says the seed provides it.
 2. Step until an end condition, at most `max_steps` (scenario `max_steps` if smaller):
-   - **REACHED** — the scenario's "Success — observable" holds, as a user can observe it.
+   - **REACHED** — the scenario's success condition holds, as a user can observe it. The
+     scenario file may word its parts any way ("Success", "Done when", "Expected", "Must never
+     happen", "Forbidden"); read them for what they mean.
    - **STUCK** — the persona can't find a next step they would take, or their patience
      (persona file) runs out on errors or confusion, or the step budget runs out.
-   - **BROKE** — an outcome under "Must never happen" occurs, a server error (5xx,
+   - **BROKE** — an outcome the scenario forbids occurs, a server error (5xx,
      an error page, an unhandled exception text), data of another user becomes visible,
      or the system loses data the persona entered.
 3. Before reporting BROKE, repeat the triggering step once if that is possible without

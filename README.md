@@ -15,9 +15,18 @@ repository.
 
 ## Where the plan comes from
 
-The factory starts where human judgement ends. The
-[pragmatic-skills](https://github.com/marcin-jasinski/pragmatic-skills) plugin covers the
-part before it, with the engineer doing the thinking:
+From you, in whatever form you keep it: phases with checkboxes, a roadmap of milestones, a
+table, a list of epics. The factory doesn't need a format. Before a run, the `plan-intake`
+agent reads your plan into the factory's own internal plan (`docs/factory/plan.json`), where
+every unit and task cites the lines it came from. What your plan doesn't say, it fills in only
+when there is one reasonable reading — and lists every such guess — or turns into a question
+you answer in your plan. From then on, which unit is next, whether it's ready, and what's done
+are decided by a script on that file, the same way every time, not by re-reading prose. When
+you edit your plan, the next run reads it again. `/dark-factory:read-plan` shows you the
+reading before anything runs.
+
+One way to get to a plan, with the engineer doing the thinking, is the
+[pragmatic-skills](https://github.com/marcin-jasinski/pragmatic-skills) plugin:
 
 ```
 idea → design-kickoff → socratic-design → write-spec → simulate-users → write-plan → premortem
@@ -27,18 +36,16 @@ idea → design-kickoff → socratic-design → write-spec → simulate-users �
        walking skeleton           readiness            unit after unit           own what agents decided
 ```
 
-The contract between the two is two formats, kept identical in both repositories:
-[`plan-format.md`](skills/orchestrator/templates/plan-format.md) (`dark-factory-plan/1`) and
-[`spec-format.md`](skills/orchestrator/templates/spec-format.md) (`dark-factory-spec/1`).
-What the human settled there — ADRs, spec, plan — the planner cites as `answered`; only what
-was left open reaches the decision panel. A plan in any other format still works as a
-*legacy* plan, without the readiness checks.
+It isn't required, and nothing is shared between the two but what you write. Whatever you
+settled before the run — ADRs, spec, plan — the planner cites as `answered`; only what was
+left open reaches the decision panel.
 
 ## Pipeline
 
 ```
 /dark-factory:run "Phase 15"            (--all: unit after unit; /dark-factory:bootstrap: the skeleton unit)
-  preflight      readiness (check-plan script: format, human prerequisites, dependencies), clean tree,
+  preflight      clean tree; read the plan again if it changed (plan-intake → plan.json);
+                 readiness (check-plan script: human prerequisites, open questions, dependencies);
                  phase branch from develop, baseline gate (records pre-existing failures)
   replan         project mode only: replanner carries the last run's leftovers into this unit, or stops
   plan           planner → scope.md, questions/Q*.md (answered | open | blocker), breakdown.md
@@ -70,6 +77,7 @@ ticket, decisions as comments). The Markdown files stay the source of truth.
 |---|---|---|
 | command | `/dark-factory:init` | Write `.claude/factory.md` from the repo's own docs and build files |
 | command | `/dark-factory:bootstrap [note]` | New project: prepare repo and config, then run the plan's bootstrap unit (walking skeleton, tooling, conventions docs) |
+| command | `/dark-factory:read-plan [path]` | Read the plan (any form) into the internal plan and show the reading: units, what's done, guesses, questions for you |
 | command | `/dark-factory:ready [unit] [--gate]` | Read-only readiness check: config, plan format, human prerequisites, scenarios, git, tools, permissions |
 | command | `/dark-factory:simulate [S-NN…] [--url]` | Play scenarios with simulated users against a running system, outside a run; fixes nothing |
 | command | `/dark-factory:run [unit] [--all \| --until <unit>]` | Start or resume a run; with `--all`/`--until`, unit after unit |
@@ -93,8 +101,9 @@ ticket, decisions as comments). The Markdown files stay the source of truth.
 | agent | `scribe` (sonnet) | Docs and `REPORT.md` |
 | agent | `bootstrapper` (inherit) | The walking skeleton: build, test levels, lint, CI, start/seed scripts, conventions docs, the config's commands |
 | agent | `simulator` (sonnet) | One persona, one scenario, the running system (Playwright or HTTP); never reads the code |
+| agent | `plan-intake` (opus) | Reads your plan, in any form, into the internal plan; derives only the obvious, asks about the rest |
 | agent | `replanner` (opus) | Between units: appends follow-up tasks to the next unit, or says the plan needs a human |
-| script | `orchestrator/scripts/check-plan.mjs` | Validates the plan format and one unit's readiness |
+| script | `orchestrator/scripts/check-plan.mjs` | Validates the internal plan, a unit's readiness, and whether your plan changed since it was read |
 | script | `quality-gate/scripts/triage.mjs` | Deterministic triage of review findings |
 | script | `quality-gate/scripts/test-guard.mjs` | Flags deleted tests, skip/focus markers and lost assertions |
 | hook | `keep-running` (Stop) | The run's session cannot end its turn while the run is `running` (total and no-progress caps) |

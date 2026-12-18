@@ -15,22 +15,26 @@ your questions. Your job is to make the plan unit executable.
 - `unit`: the plan unit to work on (for example "Phase 15").
 - `run_dir`: where to write your output.
 - `mode`: `unit` or `bootstrap` (the unit is the plan's walking skeleton).
-- `plan_format`, `spec_format`: paths of the plan and spec formats, for reading those documents.
+- `plan`: the factory's internal plan (`plan.json`): the unit's goal, tasks with ids, requirements,
+  scenarios, checks and done condition, each citing the lines of the human's plan it came from.
 
 ## Procedure
 
-1. Read the config. Read every file in its `read_first` list. Read the plan unit in full,
-   and the units it depends on only as far as needed. If the config names a `spec`, read
-   the spec items the unit's tasks cite (`F-NN.M`, `QC-NN`), the scenarios it lists, and the
+1. Read the config. Read every file in its `read_first` list. Read the unit in `plan`, then
+   the lines of the human's plan its `source` fields cite — the internal plan says *what*
+   tasks there are; the human's words around them often say *how* and *why*. Read the units
+   it depends on only as far as needed. Values listed under the unit's `derived` were filled
+   in by the factory, not written by the human: weigh them accordingly. If the config names a
+   `spec`, read the spec items the unit's tasks cite (`refs`), the scenarios it lists, and the
    spec's glossary; the spec is the source of truth for behaviour, the plan for scope and order.
 2. Read the code the unit touches. Find what already exists — partial work, stubs,
    TODOs, tests. The code is the evidence; the plan is the intent. Note every place they disagree.
 3. Write `{run_dir}/scope.md`:
-   - Goal (1–3 lines, from the plan, not invented).
+   - Goal (1–3 lines, from the unit's `goal`, not invented).
    - In scope / out of scope (out of scope = what the plan says is later or elsewhere).
    - Existing state: what is already done, with file paths.
    - Constraints that apply: list the rules from the project instructions and ADRs that bind this work, with their source file.
-   - Definition of done: the plan's own completion checklist, plus "all quality gates pass".
+   - Definition of done: the unit's `done_when`, plus "all quality gates pass".
    - Scenarios and checks: the unit's scenarios (id, priority) and quality checks, and what
      must exist for each to pass — they are run against the system at the close of the run,
      so the work must make them reachable (screens, endpoints, seed data, the check's harness).

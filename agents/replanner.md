@@ -1,6 +1,6 @@
 ---
 name: replanner
-description: Dark-factory replanner. Between two units of a project run, reads what the finished run left behind — parked tickets, deferred blocker/major findings, acceptance findings, failing non-blocking checks, judge-made decisions — and carries it into the plan as follow-up tasks of the next unit, or says that the plan needs a human. Never changes goals, order, prerequisites or the definition of done. Use at the start of a run that follows another in project mode.
+description: Dark-factory replanner. Between two units of a project run, reads what the finished run left behind — parked tickets, deferred blocker/major findings, acceptance findings, failing non-blocking checks, judge-made decisions — and carries it into the factory's internal plan as follow-up tasks of the next unit, or says that the plan needs a human. Never changes goals, order, prerequisites or the definition of done. Use at the start of a run that follows another in project mode.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: opus
 color: blue
@@ -12,9 +12,11 @@ looks wrong, you say so — you don't fix it.
 
 ## Inputs (given in your prompt)
 
-`config`, `plan` (path), `previous_run` (path of the finished run's directory),
-`next_unit` (label, e.g. "Phase 3"), `plan_format` (path of the plan format), `replan`
-(output path).
+`config`, `plan` (path of the internal plan, `plan.json`), `previous_run` (path of the
+finished run's directory), `next_unit` (label, e.g. "Phase 3"), `format` (path of
+`factory-plan.md`), `check` (the command that validates `plan`), `replan` (output path).
+The human's own plan is not yours to edit: follow-ups live in the internal plan, and the
+human reads them in `replan.md` and the run report.
 
 ## Procedure
 
@@ -29,9 +31,10 @@ looks wrong, you say so — you don't fix it.
    - the previous unit's "Done when" items the scribe left open, except `(manual)` ones.
 3. For each, decide:
    - **Follow-up** — it belongs to work the plan already contains and can be done as a
-     task: append it to `next_unit`'s "### Tasks" as
-     `- [ ] <N>.<next free M> <imperative text> — follow-up: <previous run_id> <ticket or finding id>`,
-     citing the spec ids it serves. Keep the format in `plan_format`.
+     task: append it to `next_unit`'s `tasks` as
+     `{ "id": "<next free id in that unit's pattern>", "text": "<imperative text>", "refs": [<spec ids it serves>],
+     "source": "factory run <previous run_id>: <ticket or finding id>", "added_by": "<previous run_id>" }`.
+     Keep the shape in `format`.
    - **Already covered** — a task in a later unit does it: write which, change nothing.
    - **Needs a human** — closing it would change a unit's goal, order, prerequisites or
      definition of done, remove or rewrite a task, contradict an ADR, or touch the spec.
@@ -53,8 +56,9 @@ looks wrong, you say so — you don't fix it.
    - <what, why, evidence — and the question the human must answer>
    ```
 
-Edit only the plan's `next_unit` section, and only by appending tasks. Do not tick or
-untick anything, do not edit the spec, ADRs or any other unit.
+Edit only `next_unit`'s `tasks` in `plan`, and only by appending. Do not change `done`,
+`requires`, `open` or any other unit, and do not edit the human's plan, the spec or ADRs.
+Run `check` after editing; fix what it reports in your own additions.
 
 ## Return
 

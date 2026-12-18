@@ -20,7 +20,7 @@ Two rules make it safe to run unattended:
   finding for the human, not a fix for an agent: a model's sense that a screen is
   confusing does not get to redesign it.
 
-Inputs: config, run directory, the unit label, the plan. Do nothing and return `PASS
+Inputs: config, run directory, the unit label, the internal plan (`<config.run_dir>/plan.json`). Do nothing and return `PASS
 (skipped)` when config `simulation.enabled` is false or no scenario is selected.
 
 Paths: `<run>/acceptance/` (committed): `S-NN.r<k>.md` transcripts, `A-SNN.md` acceptance
@@ -28,11 +28,12 @@ tickets, `SUMMARY.md`. Scratch: `<run>/.tmp/acceptance/<S-NN>.r<k>/` (screenshot
 
 ## 1. Select scenarios
 
-Run `node <orchestrator skill dir>/scripts/check-plan.mjs --plan <plan> --unit "<unit>" --json`
+Run `node <this skill's base directory>/../orchestrator/scripts/check-plan.mjs --plan <internal plan> --unit "<unit>" --json`
 and take `target_unit.scenarios`. Add regression scenarios from earlier units that are done
-(`units[].done`), per `simulation.regression`: `must` (default) → their `must` scenarios,
-`all` → all, `none` → none. Find each file in `simulation.scenarios_dir`; read only its
-front matter (`head -n 15`) for `priority`, `persona`, `driver`, `max_steps`.
+(`units[].done`, their ids in `units[].scenarios`, details in the top-level `scenarios`), per
+`simulation.regression`: `must` (default) → their `must` scenarios, `all` → all, `none` → none.
+Each scenario comes with `path`, `persona`, `priority`, `driver` and `max_steps` — use those;
+don't parse the scenario files yourself.
 
 ## 2. Start the system
 
@@ -67,8 +68,8 @@ Append a journal line per scenario: `<time> acceptance S-NN <outcome> <priority>
 **Repair loop** for a broken `must` scenario, at most `limits.max_fix_rounds` rounds:
 
 1. Write an acceptance ticket `<run>/acceptance/A-SNN.md` in the ticket format: goal = the
-   scenario's success; acceptance criteria = its "Success — observable" items plus each
-   "Must never happen" item as a negative criterion; test plan = "end-to-end test in
+   scenario's success; acceptance criteria = its success items plus each outcome it forbids
+   as a negative criterion; test plan = "end-to-end test in
    `simulation.e2e_dir` that reproduces the transcript's Reproduction section"; context =
    the transcript path; `decisions:` none; `status: in_progress`.
 2. Spawn `tester` in mode `repro` with the ticket and the transcript. It writes the
