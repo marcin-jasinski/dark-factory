@@ -6,15 +6,14 @@ This is the one interactive command: you may ask the user to confirm the config 
 
 1. If `.claude/factory.md` exists, show it and ask whether to rewrite it. Stop if not.
    If the repository has no build yet (no build files, no tests) and the plan's first unit is
-   `Kind: bootstrap`, stop and point the user to `/dark-factory:bootstrap`, which also writes
+   sets up the project (a walking skeleton, the build, the tooling), stop and point the user to `/dark-factory:bootstrap`, which also writes
    the config.
 2. Read the template `templates/factory.md` in the `dark-factory:orchestrator` skill's directory.
 3. Find the real values in this repository:
-   - `plan`: the implementation plan / roadmap (search `docs/` for plan, roadmap, milestones). Note how a unit is marked done.
-     A plan with `format: dark-factory-plan/1` front matter (written by pragmatic-skills' `write-plan`) gets
-     the full readiness checks; any other plan works as a legacy plan.
-   - `spec`: the specification (`format: dark-factory-spec/1`, from `write-spec`), if any. Take `adr_dir` from the
-     plan's front matter when it has one, so the factory writes ADRs where the human's live.
+   - `plan`: the implementation plan / roadmap (search `docs/` for plan, roadmap, milestones), in any form.
+     The factory never parses it; `plan-intake` reads it into `<run_dir>/plan.json` (step 8).
+   - `spec`: the specification, if any, in any form. Take `adr_dir` from where the plan or the spec
+     says ADRs live when they say so, so the factory writes ADRs where the human's live.
    - `read_first`: the project instructions (CLAUDE.md, AGENTS.md), the docs index, glossary, architecture summary.
      Every agent reads these on every spawn, so keep the list short; area-specific standards belong in `standards_map`.
    - `docs_to_update`: plan, roadmap, docs index, configuration docs.
@@ -38,5 +37,8 @@ This is the one interactive command: you may ask the user to confirm the config 
    an allowlist for the build commands, `git` and `gh`; or `bypassPermissions` only inside a container.
 7. Keep the template's `models` and `limits` defaults unless the user asks otherwise; mention
    that `models` is where cost is traded against quality, and `limits.max_agent_calls` is the run's hard budget.
-8. Run `/dark-factory:ready` checks (read-only) and show the config, the readiness result and the next command:
+8. Read the plan as `/dark-factory:read-plan` does, show the reading, and ask the user to fix in
+   their own plan anything the factory read wrong. Commit the config, `.gitignore` and
+   `<run_dir>/plan.json` together when the user agrees (`chore(factory): configure`).
+9. Run `/dark-factory:ready` checks (read-only) and show the config, the readiness result and the next command:
    `/dark-factory:run` (one unit) or `/dark-factory:run --all` (unit after unit).

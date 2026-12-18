@@ -11,7 +11,7 @@ Arguments: `$ARGUMENTS`
 - `--all` → project mode until the end of the plan; `--until "<unit>"` → project mode up to and
   including that unit. Set `project` in the run state (orchestrator "Run state", "Project mode")
   with `max_units` from config `project.max_units`.
-- If the next unit is `Kind: bootstrap` and the repository has no build yet, tell the user to run
+- If the next unit is `kind: bootstrap` (in the internal plan) and the repository has no build yet, tell the user to run
   `/dark-factory:bootstrap` instead, unless the config's commands are already set.
 
 If `.claude/factory-run.json` has `status: running` for a different unit, do not start a
